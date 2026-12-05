@@ -8,13 +8,12 @@ import { Slider } from "@/components/ui/slider";
 import {
   ACCENT,
   STEM_COLORS,
-  STEM_LABELS,
-  STEM_FILE_NAMES,
   fetchStem,
   requestMix,
   stemUrl,
   type AudioFormat,
 } from "@/lib/api";
+import { useI18n } from "@/i18n";
 import { cleanSongName } from "@/lib/download";
 import { saveAudio } from "@/lib/save";
 import { mono } from "@/lib/fonts";
@@ -22,9 +21,9 @@ import { mono } from "@/lib/fonts";
 type TrackState = { volume: number; muted: boolean; solo: boolean };
 type Props = { jobId: string; stems: string[]; filename: string | null; format: AudioFormat };
 
-function joinNames(names: string[]) {
+function joinNames(names: string[], and: string) {
   if (names.length <= 1) return names.join("");
-  return `${names.slice(0, -1).join(", ")} y ${names[names.length - 1]}`;
+  return `${names.slice(0, -1).join(", ")} ${and} ${names[names.length - 1]}`;
 }
 
 const WAVE_BARS = 500;
@@ -36,6 +35,12 @@ function formatTime(seconds: number) {
 }
 
 export function StemMixer({ jobId, stems, filename, format }: Props) {
+  const { t: tr } = useI18n();
+  // Textos actuales también dentro de efectos que no se reinician al cambiar el idioma
+  const trRef = useRef(tr);
+  trRef.current = tr;
+  const STEM_LABELS = tr.stems;
+  const STEM_FILE_NAMES = tr.stemFiles;
   const ctxRef = useRef<AudioContext | null>(null);
   const buffersRef = useRef<Record<string, AudioBuffer>>({});
   const gainsRef = useRef<Record<string, GainNode>>({});
@@ -130,7 +135,7 @@ export function StemMixer({ jobId, stems, filename, format }: Props) {
         const entries = await Promise.all(
           list.map(async (stem) => {
             const res = await fetch(stemUrl(jobId, stem));
-            if (!res.ok) throw new Error(`No se pudo cargar ${stem}`);
+            if (!res.ok) throw new Error(trRef.current.loadFailed(stem));
             return [stem, await ctx.decodeAudioData(await res.arrayBuffer())] as const;
           }),
         );
@@ -168,7 +173,7 @@ export function StemMixer({ jobId, stems, filename, format }: Props) {
         setDuration(dur);
         setLoading(false);
       } catch (err) {
-        if (!cancelled) setLoadError(err instanceof Error ? err.message : "Error al cargar audio");
+        if (!cancelled) setLoadError(err instanceof Error ? err.message : trRef.current.audioError);
       }
     })();
 
@@ -297,14 +302,14 @@ export function StemMixer({ jobId, stems, filename, format }: Props) {
   // ---------- Exportar mezcla ----------
   const exportMix = async () => {
     if (audibleStems.length === 0) {
-      toast.error("Todas las pistas están en silencio");
+      toast.error(tr.allMuted);
       return;
     }
     const gains = Object.fromEntries(stems.map((s) => [s, gainFor(s)]));
     const suffix =
       silencedStems.length === 0
-        ? "Mezcla"
-        : `Sin ${joinNames(silencedStems.map((s) => STEM_FILE_NAMES[s] ?? s))}`;
+        ? tr.fileMix
+        : tr.fileWithout(joinNames(silencedStems.map((s) => STEM_FILE_NAMES[s] ?? s), tr.and));
     setExporting(true);
     try {
       await saveAudio({
@@ -327,7 +332,7 @@ export function StemMixer({ jobId, stems, filename, format }: Props) {
   if (loading) {
     return (
       <div className={`${mono.className} rounded-2xl border border-white/10 p-8 text-center text-sm text-zinc-500`}>
-        Cargando pistas en el mezclador…
+        {tr.loadingMixer}
       </div>
     );
   }
@@ -340,7 +345,7 @@ export function StemMixer({ jobId, stems, filename, format }: Props) {
       <div className="flex items-center gap-4 border-b border-white/10 p-4">
         <button
           onClick={() => (playing ? pause() : play())}
-          aria-label={playing ? "Pausar" : "Reproducir"}
+          aria-label={playing ? tr.pause : tr.play}
           className="grid size-12 shrink-0 place-items-center rounded-full text-black transition-transform active:scale-95"
           style={{ background: ACCENT }}
         >
@@ -348,7 +353,7 @@ export function StemMixer({ jobId, stems, filename, format }: Props) {
         </button>
         <button
           onClick={stop}
-          aria-label="Detener"
+          aria-label={tr.stop}
           className="grid size-9 shrink-0 place-items-center rounded-full border border-white/15 text-zinc-400 hover:text-white"
         >
           <Square className="size-3.5 fill-current" />
@@ -357,7 +362,7 @@ export function StemMixer({ jobId, stems, filename, format }: Props) {
           ref={canvasRef}
           onClick={seekFromCanvas}
           className="h-14 min-w-0 flex-1 cursor-pointer"
-          aria-label="Forma de onda, clic para saltar"
+          aria-label={tr.waveform}
         />
         <span className={`${mono.className} shrink-0 text-sm tabular-nums text-zinc-400`}>
           {formatTime(position)}
@@ -401,7 +406,7 @@ export function StemMixer({ jobId, stems, filename, format }: Props) {
                   max={100}
                   step={1}
                   onValueChange={([v]) => updateTrack(stem, { volume: v / 100 })}
-                  aria-label={`Volumen ${STEM_LABELS[stem] ?? stem}`}
+                  aria-label={tr.volume(STEM_LABELS[stem] ?? stem)}
                 />
               </div>
               <span className={`${mono.className} text-xs tabular-nums text-zinc-500`}>
@@ -418,7 +423,7 @@ export function StemMixer({ jobId, stems, filename, format }: Props) {
                       : "border-white/15 text-zinc-400 hover:text-white"
                   }`}
                   aria-pressed={t.muted}
-                  title="Silenciar"
+                  title={tr.mute}
                 >
                   M
                 </button>
@@ -429,7 +434,7 @@ export function StemMixer({ jobId, stems, filename, format }: Props) {
                   }`}
                   style={t.solo ? { background: color, borderColor: color } : undefined}
                   aria-pressed={t.solo}
-                  title="Solo"
+                  title={tr.solo}
                 >
                   S
                 </button>
@@ -438,8 +443,8 @@ export function StemMixer({ jobId, stems, filename, format }: Props) {
               <button
                 onClick={() => saveStem(stem)}
                 className="rounded-md p-1.5 text-zinc-500 transition-colors hover:bg-white/10 hover:text-white"
-                aria-label={`Guardar ${STEM_LABELS[stem] ?? stem}`}
-                title={`Guardar pista en ${format.toUpperCase()}`}
+                aria-label={tr.saveStem(STEM_LABELS[stem] ?? stem)}
+                title={tr.saveStemHint(format.toUpperCase())}
               >
                 <Download className="size-4" />
               </button>
@@ -452,11 +457,11 @@ export function StemMixer({ jobId, stems, filename, format }: Props) {
       <div className="flex flex-wrap items-center gap-4 border-t border-white/10 p-4">
         <div className="min-w-0 flex-1">
           <p className={`${mono.className} text-[11px] uppercase tracking-wider text-zinc-500`}>
-            Tu mezcla incluye
+            {tr.mixIncludes}
           </p>
           <p className="mt-1 flex flex-wrap gap-x-3 gap-y-1 text-sm">
             {audibleStems.length === 0 ? (
-              <span className="text-zinc-500">Nada (todas las pistas en silencio)</span>
+              <span className="text-zinc-500">{tr.mixEmpty}</span>
             ) : (
               audibleStems.map((s) => (
                 <span key={s} className="flex items-center gap-1.5 text-zinc-300">
@@ -479,7 +484,7 @@ export function StemMixer({ jobId, stems, filename, format }: Props) {
           style={{ borderColor: ACCENT, color: ACCENT }}
         >
           {exporting ? <Loader2 className="size-4 animate-spin" /> : <FileAudio className="size-4" />}
-          {exporting ? "Exportando…" : `Exportar mezcla · ${format.toUpperCase()}`}
+          {exporting ? tr.exporting : tr.exportMix(format.toUpperCase())}
         </button>
       </div>
     </section>

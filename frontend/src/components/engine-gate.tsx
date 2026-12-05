@@ -4,7 +4,9 @@ import { createContext, useCallback, useContext, useEffect, useRef, useState } f
 import { AlertTriangle, Check, Cpu, Loader2, Trash2, Zap } from "lucide-react";
 import { toast } from "sonner";
 
+import { LanguageSelect } from "@/components/language-select";
 import { Logo } from "@/components/logo";
+import { getDict, useI18n } from "@/i18n";
 import { ACCENT, checkHealth } from "@/lib/api";
 import {
   formatBytes,
@@ -68,6 +70,7 @@ async function isHealthy(): Promise<boolean> {
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
 export function EngineGate({ children }: { children: React.ReactNode }) {
+  const { t } = useI18n();
   const [phase, setPhase] = useState<Phase>({ kind: "checking" });
   const [desktop, setDesktop] = useState(false);
   const [info, setInfo] = useState<EngineInfo | null>(null);
@@ -101,14 +104,14 @@ export function EngineGate({ children }: { children: React.ReactNode }) {
         if (++checks % 3 === 0) {
           const current = await getEngineInfo().catch(() => null);
           if (current && !current.running) {
-            setPhase({ kind: "error", message: "El motor se cerró al arrancar.", logPath: current.logPath });
+            setPhase({ kind: "error", message: getDict().engineClosed, logPath: current.logPath });
             return;
           }
         }
         await sleep(1000);
       }
       const current = await getEngineInfo().catch(() => null);
-      setPhase({ kind: "error", message: "El motor tardó demasiado en arrancar.", logPath: current?.logPath });
+      setPhase({ kind: "error", message: getDict().engineTimeout, logPath: current?.logPath });
     },
     [refreshInfo],
   );
@@ -175,9 +178,9 @@ export function EngineGate({ children }: { children: React.ReactNode }) {
     try {
       await removeEngine(v);
       await refreshInfo();
-      toast.success(`Motor ${v.toUpperCase()} eliminado`);
+      toast.success(t.engineRemoved(v.toUpperCase()));
     } catch (err) {
-      toast.error("No se pudo eliminar el motor", { description: (err as Error).message });
+      toast.error(t.engineRemoveFailed, { description: (err as Error).message });
     }
   };
 
@@ -199,15 +202,16 @@ export function EngineGate({ children }: { children: React.ReactNode }) {
 
   return (
     <main className="mx-auto flex min-h-screen max-w-3xl flex-col gap-8 px-4 py-8 sm:px-6">
-      <header>
+      <header className="flex items-center justify-between gap-3">
         <Logo />
+        <LanguageSelect />
       </header>
       <div className="flex flex-1 flex-col justify-center pb-16">
-        {phase.kind === "checking" && <Status text="Abriendo Stemly…" />}
+        {phase.kind === "checking" && <Status text={t.opening} />}
         {phase.kind === "starting" && (
           <Status
-            text={`Encendiendo el motor${phase.variant ? ` ${phase.variant.toUpperCase()}` : ""}…`}
-            hint="Puede tardar unos segundos mientras carga la IA."
+            text={t.startingEngine(phase.variant ? phase.variant.toUpperCase() : "")}
+            hint={t.startingHint}
           />
         )}
         {phase.kind === "setup" && (
@@ -229,7 +233,7 @@ export function EngineGate({ children }: { children: React.ReactNode }) {
             </div>
             {phase.logPath && (
               <p className="text-sm text-zinc-400">
-                Detalles del error en:{" "}
+                {t.errorDetails}{" "}
                 <code className={`${mono.className} break-all text-xs text-zinc-300`}>{phase.logPath}</code>
               </p>
             )}
@@ -239,7 +243,7 @@ export function EngineGate({ children }: { children: React.ReactNode }) {
                 className="rounded-xl px-5 py-2.5 text-sm font-semibold text-black"
                 style={{ backgroundColor: ACCENT }}
               >
-                Reintentar
+                {t.retry}
               </button>
               <button
                 onClick={() => {
@@ -249,7 +253,7 @@ export function EngineGate({ children }: { children: React.ReactNode }) {
                 }}
                 className="rounded-xl border border-white/15 px-5 py-2.5 text-sm hover:bg-white/5"
               >
-                Elegir otro motor
+                {t.chooseOtherEngine}
               </button>
             </div>
           </section>
@@ -291,6 +295,7 @@ function EngineSetup({
   onRemove: (v: EngineVariant) => Promise<void>;
   onCancel?: () => void;
 }) {
+  const { t } = useI18n();
   const [manifest, setManifest] = useState<EngineManifest | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [confirmRemove, setConfirmRemove] = useState<EngineVariant | null>(null);
@@ -330,26 +335,26 @@ function EngineSetup({
 
   const title =
     reason === "update"
-      ? "Hay una versión nueva del motor"
+      ? t.setupUpdate
       : reason === "switch"
-        ? "Motor de separación"
-        : "Último paso: elegí el motor de separación";
+        ? t.setupSwitch
+        : t.setupFirst;
 
   const options: { value: EngineVariant; icon: React.ReactNode; name: string; desc: string; disabled?: string }[] = [
     {
       value: "gpu",
       icon: <Zap className="size-4" />,
-      name: "GPU · Rápido",
+      name: t.gpuName,
       desc: hasNvidia
-        ? `Usa tu ${gpuName}. Una canción se separa en segundos.`
-        : "Necesita una tarjeta gráfica NVIDIA.",
-      disabled: hasNvidia ? undefined : "No se detectó una tarjeta NVIDIA",
+        ? t.gpuDesc(gpuName ?? "GPU")
+        : t.gpuNeedsNvidia,
+      disabled: hasNvidia ? undefined : t.gpuNotFound,
     },
     {
       value: "cpu",
       icon: <Cpu className="size-4" />,
-      name: "CPU · Compatible",
-      desc: "Funciona en cualquier computadora. Una canción tarda algunos minutos.",
+      name: t.cpuName,
+      desc: t.cpuDesc,
     },
   ];
 
@@ -357,11 +362,11 @@ function EngineSetup({
   const choiceEntry = manifest?.engines[choice];
   const action =
     choiceStatus === "current"
-      ? { label: "Ya estás usando este motor", disabled: true, run: () => {} }
+      ? { label: t.alreadyUsing, disabled: true, run: () => {} }
       : choiceStatus === "installed"
-        ? { label: `Usar motor ${choice.toUpperCase()}`, disabled: false, run: () => onSelect(choice) }
+        ? { label: t.useEngine(choice.toUpperCase()), disabled: false, run: () => onSelect(choice) }
         : {
-            label: choiceStatus === "outdated" ? "Actualizar motor" : "Descargar e instalar",
+            label: choiceStatus === "outdated" ? t.updateEngine : t.downloadInstall,
             disabled: !choiceEntry,
             run: () => onInstall(choice),
           };
@@ -372,12 +377,12 @@ function EngineSetup({
         <h1 className="text-3xl font-semibold tracking-tight sm:text-4xl">{title}</h1>
         <p className="mt-3 max-w-xl text-zinc-400">
           {reason === "switch"
-            ? "Podés tener los dos motores instalados y cambiar entre ellos cuando quieras."
-            : "La inteligencia artificial que separa las pistas se descarga una sola vez. Después Stemly funciona sin internet y nada sale de tu computadora."}
+            ? t.setupSwitchText
+            : t.setupFirstText}
         </p>
       </div>
 
-      <div className="grid gap-3 sm:grid-cols-2" role="radiogroup" aria-label="Motor de separación">
+      <div className="grid gap-3 sm:grid-cols-2" role="radiogroup" aria-label={t.setupSwitch}>
         {options.map((opt) => {
           const status = statusOf(opt.value);
           const entry = manifest?.engines[opt.value];
@@ -388,10 +393,10 @@ function EngineSetup({
           let meta: React.ReactNode;
           if (opt.disabled && status === "missing") meta = opt.disabled;
           else if (status === "current" || status === "installed")
-            meta = entry ? `Instalado · ocupa ${formatBytes(entry.unpacked_size)}` : "Instalado · listo para usar";
+            meta = entry ? t.installedSize(formatBytes(entry.unpacked_size)) : t.installedReady;
           else if (entry)
-            meta = `Descarga ${formatBytes(entry.size)} · necesita ~${formatBytes(entry.size + entry.unpacked_size)} libres`;
-          else meta = error ? "Sin conexión para consultar el tamaño" : "Consultando tamaño…";
+            meta = t.downloadSize(formatBytes(entry.size), formatBytes(entry.size + entry.unpacked_size));
+          else meta = error ? t.sizeOffline : t.sizeLoading;
 
           return (
             <div
@@ -431,11 +436,11 @@ function EngineSetup({
                   <div className="ml-auto flex items-center gap-2 text-xs" onClick={(e) => e.stopPropagation()}>
                     {removing === opt.value ? (
                       <span className="flex items-center gap-1 text-zinc-500">
-                        <Loader2 className="size-3 animate-spin" /> Eliminando…
+                        <Loader2 className="size-3 animate-spin" /> {t.removing}
                       </span>
                     ) : confirmRemove === opt.value ? (
                       <>
-                        <span className="text-zinc-400">¿Eliminar?</span>
+                        <span className="text-zinc-400">{t.removeConfirm}</span>
                         <button
                           className="font-semibold text-red-400 hover:text-red-300"
                           onClick={async () => {
@@ -445,19 +450,19 @@ function EngineSetup({
                             setRemoving(null);
                           }}
                         >
-                          Sí
+                          {t.yes}
                         </button>
                         <button className="text-zinc-400 hover:text-white" onClick={() => setConfirmRemove(null)}>
-                          No
+                          {t.no}
                         </button>
                       </>
                     ) : (
                       <button
                         className="flex items-center gap-1 text-zinc-500 hover:text-red-400"
                         onClick={() => setConfirmRemove(opt.value)}
-                        title="Liberar espacio en disco"
+                        title={t.freeSpace}
                       >
-                        <Trash2 className="size-3" /> Eliminar
+                        <Trash2 className="size-3" /> {t.remove}
                       </button>
                     )}
                   </div>
@@ -471,9 +476,9 @@ function EngineSetup({
       {error && (choiceStatus === "missing" || choiceStatus === "outdated") && (
         <div className="flex flex-wrap items-center gap-3 rounded-xl border border-red-500/30 bg-red-500/5 p-4 text-sm text-red-300">
           <AlertTriangle className="size-4 shrink-0" />
-          <span className="flex-1">{error} Revisá tu conexión a internet.</span>
+          <span className="flex-1">{error} {t.checkConnection}</span>
           <button onClick={load} className="rounded-lg border border-white/15 px-3 py-1.5 text-zinc-200 hover:bg-white/5">
-            Reintentar
+            {t.retry}
           </button>
         </div>
       )}
@@ -489,7 +494,7 @@ function EngineSetup({
         </button>
         {onCancel && (
           <button onClick={onCancel} className="rounded-xl border border-white/15 px-6 py-3.5 hover:bg-white/5">
-            Volver
+            {t.back}
           </button>
         )}
       </div>
@@ -498,19 +503,20 @@ function EngineSetup({
 }
 
 function CardBadge({ status, recommended }: { status: CardStatus; recommended: boolean }) {
+  const { t } = useI18n();
   const base = `${mono.className} rounded-full px-2 py-0.5 text-[10px] font-semibold uppercase tracking-wider`;
   if (status === "current")
     return (
       <span className={`${base} flex items-center gap-1 text-black`} style={{ backgroundColor: ACCENT }}>
-        <Check className="size-3" /> En uso
+        <Check className="size-3" /> {t.badgeInUse}
       </span>
     );
-  if (status === "installed") return <span className={`${base} border border-white/20 text-zinc-300`}>Instalado</span>;
-  if (status === "outdated") return <span className={`${base} border border-amber-400/50 text-amber-300`}>Desactualizado</span>;
+  if (status === "installed") return <span className={`${base} border border-white/20 text-zinc-300`}>{t.badgeInstalled}</span>;
+  if (status === "outdated") return <span className={`${base} border border-amber-400/50 text-amber-300`}>{t.badgeOutdated}</span>;
   if (recommended)
     return (
       <span className={`${base} text-black`} style={{ backgroundColor: ACCENT }}>
-        Recomendado
+        {t.badgeRecommended}
       </span>
     );
   return null;
@@ -519,6 +525,7 @@ function CardBadge({ status, recommended }: { status: CardStatus; recommended: b
 // ---------------------------------------------------------------------------
 
 function Installing({ variant }: { variant: EngineVariant }) {
+  const { t } = useI18n();
   const [progress, setProgress] = useState<EngineProgress | null>(null);
 
   useEffect(() => {
@@ -535,27 +542,27 @@ function Installing({ variant }: { variant: EngineVariant }) {
   }, []);
 
   let percent = 0;
-  let label = "Preparando…";
+  let label = t.preparing;
   let detail = "";
   if (progress?.stage === "downloading") {
     percent = progress.total ? (progress.downloaded / progress.total) * 100 : 0;
-    label = progress.parts > 1 ? `Descargando parte ${progress.part} de ${progress.parts}` : "Descargando";
-    detail = `${formatBytes(progress.downloaded)} de ${formatBytes(progress.total)}`;
+    label = progress.parts > 1 ? t.downloadingPart(progress.part, progress.parts) : t.downloading;
+    detail = t.bytesOf(formatBytes(progress.downloaded), formatBytes(progress.total));
   } else if (progress?.stage === "verifying") {
     percent = 100;
-    label = "Verificando que la descarga esté completa";
+    label = t.verifying;
   } else if (progress?.stage === "extracting") {
     percent = progress.total ? (progress.done / progress.total) * 100 : 0;
-    label = "Instalando";
+    label = t.installing;
   } else if (progress?.stage === "finishing") {
     percent = 100;
-    label = "Terminando";
+    label = t.finishing;
   }
 
   return (
     <section className="rounded-2xl border border-white/10 bg-[#111113] p-8">
       <p className={`${mono.className} text-[11px] uppercase tracking-wider text-zinc-500`}>
-        Motor {variant.toUpperCase()}
+        {t.engineLabel(variant.toUpperCase())}
       </p>
       <p className={`${mono.className} mt-2 text-6xl font-semibold tabular-nums`}>
         {Math.floor(percent)}
@@ -569,7 +576,7 @@ function Installing({ variant }: { variant: EngineVariant }) {
         {detail && <span className={`${mono.className} text-zinc-500`}>{detail}</span>}
       </div>
       <p className="mt-6 text-sm text-zinc-500">
-        Podés dejar la app abierta mientras se descarga. Si se corta la conexión, vas a poder reintentar.
+        {t.installingHint}
       </p>
     </section>
   );

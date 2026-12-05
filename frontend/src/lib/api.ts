@@ -4,10 +4,11 @@ export const API_URL =
 export type ModelName = "htdemucs_6s" | "htdemucs";
 export type AudioFormat = "wav" | "mp3" | "flac";
 
-export const FORMAT_OPTIONS: { value: AudioFormat; label: string; hint: string }[] = [
-  { value: "wav", label: "WAV", hint: "Sin compresión · pesa más" },
-  { value: "flac", label: "FLAC", hint: "Sin pérdida · ~40% más liviano" },
-  { value: "mp3", label: "MP3", hint: "320 kbps · el más liviano" },
+// La descripción de cada formato está en los textos de cada idioma (src/i18n)
+export const FORMAT_OPTIONS: { value: AudioFormat; label: string }[] = [
+  { value: "wav", label: "WAV" },
+  { value: "flac", label: "FLAC" },
+  { value: "mp3", label: "MP3" },
 ];
 
 export type JobStatus = {
@@ -29,26 +30,7 @@ export type Health = {
   formats?: AudioFormat[];
 };
 
-export const STEM_LABELS: Record<string, string> = {
-  vocals: "Voz",
-  drums: "Batería",
-  bass: "Bajo",
-  guitar: "Guitarra",
-  piano: "Piano",
-  other: "Otros",
-  instrumental: "Instrumental (sin voz)",
-};
-
-// Nombre de cada pista en los archivos guardados (igual que en el backend)
-export const STEM_FILE_NAMES: Record<string, string> = {
-  vocals: "Voz",
-  drums: "Batería",
-  bass: "Bajo",
-  guitar: "Guitarra",
-  piano: "Piano",
-  other: "Otros",
-  instrumental: "Instrumental",
-};
+// Los nombres de las pistas (en pantalla y en archivos) están en src/i18n
 
 // Color propio de cada pista (como las tiras de color de una consola)
 export const STEM_COLORS: Record<string, string> = {

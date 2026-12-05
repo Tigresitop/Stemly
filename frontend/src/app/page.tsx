@@ -7,6 +7,7 @@ import { toast } from "sonner";
 import { Logo } from "@/components/logo";
 import { EngineGate, useEngine } from "@/components/engine-gate";
 import { ExternalLink } from "@/components/external-link";
+import { LanguageSelect } from "@/components/language-select";
 import { StemMixer } from "@/components/stem-mixer";
 import {
   ACCENT,
@@ -17,7 +18,6 @@ import {
   checkHealth,
   deleteJob,
   getStatus,
-  STEM_FILE_NAMES,
   fetchStem,
   uploadSong,
   type Health,
@@ -25,14 +25,11 @@ import {
   type AudioFormat,
   type ModelName,
 } from "@/lib/api";
+import { useI18n } from "@/i18n";
 import { cleanSongName } from "@/lib/download";
 import { mono } from "@/lib/fonts";
 import { saveAudio } from "@/lib/save";
 
-const MODEL_OPTIONS: { value: ModelName; title: string; desc: string }[] = [
-  { value: "htdemucs_6s", title: "6 pistas", desc: "Voz · batería · bajo · guitarra · piano · otros" },
-  { value: "htdemucs", title: "4 pistas", desc: "Voz · batería · bajo · otros — más preciso" },
-];
 
 // Barras decorativas: alturas enteras calculadas una sola vez, para que
 // el servidor y el navegador generen exactamente el mismo HTML.
@@ -57,6 +54,11 @@ export default function Home() {
 
 function StemlyApp() {
   const engine = useEngine();
+  const { t } = useI18n();
+  const MODEL_OPTIONS: { value: ModelName; title: string; desc: string }[] = [
+    { value: "htdemucs_6s", title: t.model6, desc: t.model6Desc },
+    { value: "htdemucs", title: t.model4, desc: t.model4Desc },
+  ];
   const [health, setHealth] = useState<Health | null>(null);
   const [backendDown, setBackendDown] = useState(false);
   const [file, setFile] = useState<File | null>(null);
@@ -98,10 +100,10 @@ function StemlyApp() {
       try {
         const updated = await getStatus(job.job_id);
         setJob(updated);
-        if (updated.status === "done") toast.success("¡Pistas listas!");
-        if (updated.status === "error") toast.error(updated.error ?? "Error al separar");
+        if (updated.status === "done") toast.success(t.stemsReady);
+        if (updated.status === "error") toast.error(updated.error ?? t.separationError);
       } catch (err) {
-        toast.error(err instanceof Error ? err.message : "Error de conexión");
+        toast.error(err instanceof Error ? err.message : t.connectionError);
         clearInterval(id);
       }
     }, 1000);
@@ -123,11 +125,11 @@ function StemlyApp() {
     if (!f) return;
     const ext = f.name.slice(f.name.lastIndexOf(".")).toLowerCase();
     if (!ALLOWED_EXTENSIONS.includes(ext)) {
-      toast.error(`Formato no permitido. Usa: ${ALLOWED_EXTENSIONS.join(", ")}`);
+      toast.error(t.badFormat(ALLOWED_EXTENSIONS.join(", ")));
       return;
     }
     if (f.size > MAX_FILE_SIZE) {
-      toast.error("El archivo supera los 200 MB");
+      toast.error(t.tooBig);
       return;
     }
     setFile(f);
@@ -141,7 +143,7 @@ function StemlyApp() {
       const { job_id } = await uploadSong(file, model);
       setJob({ job_id, filename: file.name, model, status: "queued", progress: 0, stems: [], error: null });
     } catch (err) {
-      toast.error(err instanceof Error ? err.message : "No se pudo subir la canción");
+      toast.error(err instanceof Error ? err.message : t.uploadFailed);
     } finally {
       setUploading(false);
     }
@@ -181,14 +183,15 @@ function StemlyApp() {
               {health.device === "cuda" ? `GPU · ${gpuName}` : "CPU"}
             </div>
           )}
+          <LanguageSelect />
           {engine.desktop && (
             <button
               onClick={engine.openSetup}
               disabled={busy}
-              title={busy ? "Esperá a que termine la separación" : "Cambiar entre motor GPU y CPU"}
+              title={busy ? t.waitForSeparation : t.switchEngineHint}
               className={`${mono.className} rounded-full border border-white/10 px-3 py-1.5 text-[11px] uppercase tracking-wider text-zinc-500 transition-colors hover:text-white disabled:cursor-not-allowed disabled:opacity-40`}
             >
-              Cambiar motor
+              {t.switchEngine}
             </button>
           )}
         </div>
@@ -196,8 +199,7 @@ function StemlyApp() {
 
       {backendDown && (
         <div className="rounded-xl border border-red-500/40 bg-red-500/10 p-4 text-sm text-red-200">
-          No se pudo conectar con el motor de separación. Abrí una terminal en <code>backend</code>,
-          activá el entorno y corré <code>python main.py</code>; luego recargá la página.
+          {t.backendDown}
         </div>
       )}
 
@@ -206,11 +208,10 @@ function StemlyApp() {
         <section className="space-y-6">
           <div>
             <h1 className="max-w-xl text-4xl font-semibold leading-tight tracking-tight sm:text-5xl">
-              Desarmá cualquier canción en sus pistas.
+              {t.heroTitle}
             </h1>
             <p className="mt-3 max-w-lg text-zinc-400">
-              Voz, batería, bajo, guitarra y piano por separado. Todo se procesa en tu computadora:
-              tu música nunca sale de ella.
+              {t.heroText}
             </p>
           </div>
 
@@ -251,14 +252,14 @@ function StemlyApp() {
               <>
                 <p className="font-medium">{file.name}</p>
                 <p className={`${mono.className} text-xs text-zinc-500`}>
-                  {formatSize(file.size)} · clic para cambiar
+                  {formatSize(file.size)} · {t.clickToChange}
                 </p>
               </>
             ) : (
               <>
-                <p className="font-medium">Soltá tu canción acá o hacé clic para buscarla</p>
+                <p className="font-medium">{t.dropHere}</p>
                 <p className={`${mono.className} text-xs uppercase tracking-wider text-zinc-500`}>
-                  mp3 · wav · flac · m4a · ogg — máx. 200 mb
+                  {t.dropFormats}
                 </p>
               </>
             )}
@@ -296,7 +297,7 @@ function StemlyApp() {
               className="rounded-xl px-8 py-4 font-semibold text-black transition-opacity disabled:cursor-not-allowed disabled:opacity-30"
               style={{ background: ACCENT }}
             >
-              {uploading ? "Subiendo…" : "Separar pistas"}
+              {uploading ? t.uploading : t.separate}
             </button>
           </div>
         </section>
@@ -310,7 +311,7 @@ function StemlyApp() {
             <div className="mt-4 space-y-4">
               <p className="text-red-400">{job.error}</p>
               <button onClick={reset} className="rounded-lg border border-white/15 px-4 py-2 text-sm hover:bg-white/5">
-                Intentar con otra canción
+                {t.tryAnother}
               </button>
             </div>
           ) : (
@@ -326,7 +327,7 @@ function StemlyApp() {
                 />
               </div>
               <p className={`${mono.className} mt-3 text-xs uppercase tracking-wider text-zinc-500`}>
-                {job.status === "queued" ? "En cola" : "Separando pistas con IA"}
+                {job.status === "queued" ? t.queued : t.separating}
               </p>
             </>
           )}
@@ -339,35 +340,35 @@ function StemlyApp() {
           <div className="flex flex-wrap items-center gap-3">
             <div className="min-w-0 flex-1">
               <p className={`${mono.className} text-[11px] uppercase tracking-wider text-zinc-500`}>
-                Separada en {mixerStems.length} pistas
+                {t.separatedInto(mixerStems.length)}
               </p>
               <h2 className="truncate text-xl font-semibold">{job.filename}</h2>
             </div>
             <button
               onClick={() =>
                 saveAudio({
-                  name: `${cleanSongName(job.filename)} (${STEM_FILE_NAMES.instrumental}).${format}`,
+                  name: `${cleanSongName(job.filename)} (${t.stemFiles.instrumental}).${format}`,
                   getBlob: () => fetchStem(job.job_id, "instrumental", format),
                 })
               }
               className="flex items-center gap-2 rounded-xl px-4 py-2.5 text-sm font-semibold text-black"
               style={{ background: ACCENT }}
             >
-              <Download className="size-4" /> Descargar sin voz
+              <Download className="size-4" /> {t.downloadInstrumental}
             </button>
             <button
               onClick={reset}
               className="flex items-center gap-2 rounded-xl border border-white/15 px-4 py-2.5 text-sm hover:bg-white/5"
             >
-              <RotateCcw className="size-4" /> Nueva canción
+              <RotateCcw className="size-4" /> {t.newSong}
             </button>
           </div>
           {/* Formato de descarga: aplica a todas las descargas */}
           <div className="flex flex-wrap items-center gap-3">
             <span className={`${mono.className} text-[11px] uppercase tracking-wider text-zinc-500`}>
-              Formato de descarga
+              {t.downloadFormat}
             </span>
-            <div className="flex rounded-xl border border-white/10 p-1" role="radiogroup" aria-label="Formato de descarga">
+            <div className="flex rounded-xl border border-white/10 p-1" role="radiogroup" aria-label={t.downloadFormat}>
               {FORMAT_OPTIONS.map((opt) => {
                 const active = format === opt.value;
                 return (
@@ -376,7 +377,7 @@ function StemlyApp() {
                     role="radio"
                     aria-checked={active}
                     onClick={() => chooseFormat(opt.value)}
-                    title={opt.hint}
+                    title={t.formats[opt.value]}
                     className={`${mono.className} rounded-lg px-3 py-1.5 text-xs font-semibold transition-colors ${
                       active ? "text-black" : "text-zinc-400 hover:text-white"
                     }`}
@@ -388,11 +389,11 @@ function StemlyApp() {
               })}
             </div>
             <span className="text-xs text-zinc-500">
-              {FORMAT_OPTIONS.find((o) => o.value === format)?.hint}
+              {t.formats[format]}
             </span>
             {health && health.ffmpeg === false && format !== "wav" && (
               <span className="text-xs text-red-400">
-                FFmpeg no está instalado: solo funciona WAV
+                {t.noFfmpeg}
               </span>
             )}
           </div>
@@ -410,7 +411,7 @@ function StemlyApp() {
         className={`${mono.className} mt-auto flex flex-wrap items-center justify-center gap-x-2 gap-y-1 pt-8 text-[11px] uppercase tracking-wider text-zinc-600`}
       >
         <span>
-          Hecho por{" "}
+          {t.madeBy}{" "}
           <ExternalLink
             href="https://github.com/Tigresitop"
             className="text-zinc-400 transition-colors hover:text-[#E8FF59]"
@@ -423,10 +424,10 @@ function StemlyApp() {
           href="https://github.com/Tigresitop/Stemly"
           className="transition-colors hover:text-zinc-300"
         >
-          Código abierto en GitHub
+          {t.openSource}
         </ExternalLink>
         <span aria-hidden>·</span>
-        <span>Separación con Demucs</span>
+        <span>{t.poweredBy}</span>
       </footer>
     </main>
   );

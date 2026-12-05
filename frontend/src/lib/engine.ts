@@ -1,3 +1,5 @@
+import { getDict } from "@/i18n";
+
 /**
  * Comunicación con la parte de escritorio (Rust/Tauri) que gestiona el motor.
  * Solo funciona dentro de la app de escritorio.
@@ -41,7 +43,7 @@ async function call<T>(cmd: string, args?: Record<string, unknown>): Promise<T> 
     return await invoke<T>(cmd, args);
   } catch (err) {
     // Los errores de Rust llegan como texto
-    throw new Error(typeof err === "string" ? err : err instanceof Error ? err.message : "Error desconocido");
+    throw new Error(typeof err === "string" ? err : err instanceof Error ? err.message : getDict().unknownError);
   }
 }
 
@@ -65,6 +67,9 @@ export async function onEngineProgress(cb: (p: EngineProgress) => void): Promise
 
 export function formatBytes(bytes: number): string {
   const gb = bytes / 1024 ** 3;
-  if (gb >= 1) return `${gb.toFixed(1).replace(".", ",")} GB`;
+  if (gb >= 1) {
+    const n = gb.toFixed(1);
+    return `${getDict().decimalComma ? n.replace(".", ",") : n} GB`;
+  }
   return `${Math.round(bytes / 1024 ** 2)} MB`;
 }

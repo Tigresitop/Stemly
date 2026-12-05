@@ -1,5 +1,6 @@
 import { toast } from "sonner";
 
+import { getDict } from "@/i18n";
 import { downloadBlob } from "@/lib/download";
 
 /** true si la interfaz corre dentro de la app de escritorio (Tauri). */
@@ -21,6 +22,7 @@ type SaveOptions = {
  * Devuelve true si se guardó, false si el usuario canceló o hubo un error.
  */
 export async function saveAudio({ name, getBlob }: SaveOptions): Promise<boolean> {
+  const t = getDict();
   const ext = name.slice(name.lastIndexOf(".") + 1).toLowerCase();
 
   // ----- App de escritorio: elegir dónde guardar -----
@@ -34,26 +36,26 @@ export async function saveAudio({ name, getBlob }: SaveOptions): Promise<boolean
     });
     if (!path) return false; // el usuario cerró la ventana sin guardar
 
-    const toastId = toast.loading("Guardando…");
+    const toastId = toast.loading(t.saving);
     try {
       const blob = await getBlob();
       await writeFile(path, new Uint8Array(await blob.arrayBuffer()));
-      toast.success("Archivo guardado", { id: toastId, description: path });
+      toast.success(t.saved, { id: toastId, description: path });
       return true;
     } catch (err) {
-      toast.error("No se pudo guardar", { id: toastId, description: errorText(err) });
+      toast.error(t.saveFailed, { id: toastId, description: errorText(err) });
       return false;
     }
   }
 
   // ----- Navegador: descarga normal -----
-  const toastId = toast.loading("Preparando descarga…");
+  const toastId = toast.loading(t.preparingDownload);
   try {
     downloadBlob(await getBlob(), name);
-    toast.success("Descarga lista", { id: toastId, description: `${name} · revisá tu carpeta de Descargas` });
+    toast.success(t.downloadReady, { id: toastId, description: t.checkDownloads(name) });
     return true;
   } catch (err) {
-    toast.error("No se pudo descargar", { id: toastId, description: errorText(err) });
+    toast.error(t.downloadFailed, { id: toastId, description: errorText(err) });
     return false;
   }
 }
@@ -61,5 +63,5 @@ export async function saveAudio({ name, getBlob }: SaveOptions): Promise<boolean
 function errorText(err: unknown): string {
   if (err instanceof Error) return err.message;
   if (typeof err === "string") return err;
-  return "Error desconocido";
+  return getDict().unknownError;
 }

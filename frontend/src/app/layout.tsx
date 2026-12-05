@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 
 import { Toaster } from "@/components/ui/sonner";
+import { I18nProvider } from "@/i18n";
 import { mono, sans } from "@/lib/fonts";
 import "./globals.css";
 
@@ -15,7 +16,7 @@ export default function RootLayout({ children }: Readonly<{ children: React.Reac
       <body
         className={`${sans.className} ${sans.variable} ${mono.variable} bg-[#0c0c0d] text-zinc-100 antialiased`}
       >
-        {children}
+        <I18nProvider>{children}</I18nProvider>
         <Toaster richColors position="top-center" />
       </body>
     </html>
